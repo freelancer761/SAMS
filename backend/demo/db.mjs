@@ -71,6 +71,7 @@ export async function openDB() {
       database,
       user: process.env.MYSQL_USER,
       password: process.env.MYSQL_PASSWORD,
+      allowPublicKeyRetrieval: process.env.SAMS_TEST_MYSQL === '1',
       dateStrings: true,
       decimalNumbers: true,
       charset: 'utf8mb4',
