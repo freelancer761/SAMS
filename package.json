@@ -1,0 +1,20 @@
+{
+  "name": "sams-workspace",
+  "private": true,
+  "scripts": {
+    "install:frontend": "npm --prefix frontend ci",
+    "dev": "node scripts/dev.mjs",
+    "build": "npm --prefix frontend run build",
+    "test": "node --test backend/demo/test/domain.test.mjs backend/demo/test/http.test.mjs",
+    "server": "node backend/demo/server.mjs",
+    "start": "node scripts/start.mjs",
+    "backup": "node scripts/backup.mjs",
+    "restore": "node scripts/backup.mjs"
+  },
+  "engines": {
+    "node": ">=22.14.0"
+  },
+  "optionalDependencies": {
+    "mysql2": "^3.26.6"
+  }
+}

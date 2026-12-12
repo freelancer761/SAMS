@@ -1,0 +1,9 @@
+# Local API testing only. Redis/RabbitMQ not required for the currently implemented endpoints.
+server:
+  address: 127.0.0.1
+management:
+  health:
+    redis:
+      enabled: false
+    rabbit:
+      enabled: false

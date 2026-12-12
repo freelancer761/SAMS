@@ -1,0 +1,105 @@
+# SAMS · Nhóm 8 · Kiểm thử giao diện trên trình duyệt
+# Xây dựng kịch bản và kiểm thử — Vũ Hải Dương
+# Rà soát kiểm thử — Trần Ngọc Đại Phúc
+from playwright.sync_api import sync_playwright
+import subprocess,tempfile,os,pathlib
+from pathlib import Path
+root=Path(__file__).resolve().parents[1]
+out=root/'frontend'/'test-results'
+out.mkdir(exist_ok=True)
+with tempfile.TemporaryDirectory() as d, sync_playwright() as pw:
+ proc=subprocess.Popen(['node','scripts/start.mjs'],cwd=root,env=dict(os.environ,PORT='8099',SAMS_DB='sqlite',SAMS_NO_BROWSER='1',SAMS_DATA_FILE=str(Path(d)/'screen.sqlite')),stdout=subprocess.PIPE,text=True)
+ print(proc.stdout.readline())
+ try:
+  b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH') or None)
+  public=b.new_page()
+  public.goto('http://127.0.0.1:8099/?fids=HAN')
+  public.locator('tr',has_text='VN214').first.wait_for(timeout=8000)
+  assert not public.locator('nav').count()
+  public.close()
+  page=b.new_context(viewport={'width':1440,'height':1000},locale='vi-VN').new_page()
+  page.set_default_timeout(4500)
+  errors=[]
+  page.on("pageerror",lambda r:errors.append(str(r)))
+  page.on("console",lambda r:print('CONSOLE',r.text[:110]) if r.type=='error' else None)
+  def ss(name):
+   page.wait_for_timeout(200);page.screenshot(path=out/(name+'.png'))
+  def button(t):return page.get_by_role('button',name=t,exact=True)
+  def click(t):button(t).click()
+  def inp(n,val):page.locator('[name="'+n+'"]').first.fill(val)
+  page.goto('http://127.0.0.1:8099/')
+  page.get_by_text('Khởi tạo hệ thống').wait_for()
+  ss('setup')
+  inp('password','test-admin-psw');inp('confirm','test-admin-psw')
+  page.locator('[type=checkbox]').check();inp('demo','test-demo-psw')
+  click('Tạo tài khoản và vào SAMS')
+  page.locator('nav').wait_for()
+  fids=page.context.new_page()
+  fids.goto('http://127.0.0.1:8099/?tab=fids')
+  fids.locator('tr',has_text='VN214').first.wait_for()
+  for i,t in enumerate(page.locator('nav button').all_text_contents()):
+   click(t);page.wait_for_timeout(80)
+   print(i,t,page.locator('main').inner_text()[:50],page.evaluate('document.documentElement.scrollWidth'),errors)
+   if i in [0,1,3,5,6,8,9,10,12,14]:ss('tab'+str(i))
+  click('Lịch bay');click('Lập Lịch bay mới (UC-010)');click('Tạo kế hoạch')
+  fids.locator('tr',has_text='VN220').first.wait_for(timeout=4500)
+  print('SSE PASS')
+  fids.close()
+  row=page.locator('tr',has_text='VN220')
+  row.get_by_text('Gán tài nguyên').click()
+  a=page.locator('form select')
+  a.nth(0).locator('option[value="MB_002"]').wait_for(state='attached')
+  a.nth(0).select_option('MB_002');a.nth(1).select_option('CG_HAN_02')
+  page.locator('form button[type=submit]').click()
+  row.get_by_text('VN-A612').first.wait_for()
+  page.wait_for_timeout(500)
+  ss('assigned')
+  click('Vé & check-in');page.locator('button',has_text='VN220').first.click()
+  click('15C');inp('name','HÀNH KHÁCH MẪU');page.locator('button',has_text='Xuất vé').click()
+  tr=page.locator('tr',has_text='HÀNH KHÁCH MẪU')
+  tr.get_by_text('Check-in').click();tr.get_by_text('Xem thẻ QR').click()
+  page.wait_for_timeout(250)
+  page.locator('[role=dialog]').screenshot(path=out/'pass.png')
+  ss('boarding')
+  inp('kg','24.5');click('Ký gửi');page.locator('[role=dialog]').get_by_text('TIEP_NHAN',exact=False).first.wait_for()
+  page.locator('[role=dialog] svg').first.screenshot(path=str(Path(d)/'card.png'))
+  click('Đóng');click('Mặt đất')
+  page.locator('input[type=file]').set_input_files(str(Path(d)/'card.png'))
+  page.get_by_text('Đã đọc ảnh',exact=False).wait_for()
+  click('Xác nhận quét');page.wait_for_timeout(400)
+  click('Vé & check-in');tr.get_by_text('Đã qua cửa').wait_for()
+  page.wait_for_timeout(200)
+  ss('ve')
+  click('Lịch bay');row.get_by_text('Giờ thực tế').click()
+  page.locator('form input[type=time]').nth(0).fill('16:05')
+  page.locator('form input[type=time]').nth(1).fill('18:05')
+  click('Lưu giờ thực tế')
+  page.locator('form').first.wait_for(state='hidden')
+  click('Báo cáo')
+  with page.expect_download() as pending:
+   click('Xuất CSV')
+  assert 'VN220' in Path(pending.value.path()).read_text()
+  page.get_by_label('Sân bay',exact=True).select_option('SGN')
+  page.locator('h2',has_text='SGN').wait_for()
+  click('Mặt đất');page.get_by_text('VN220',exact=False).first.wait_for()
+  click('Đội bay');page.get_by_text('VN-A612').first.wait_for()
+  page.get_by_label('Sân bay',exact=True).select_option('HAN')
+  page.get_by_text('VN-A896').first.wait_for()
+  page.set_viewport_size({'width':390,'height':844})
+  for t in page.locator('nav button').all_text_contents():
+   click(t);page.wait_for_timeout(50)
+   w=page.evaluate('document.documentElement.scrollWidth')
+   if w>390:print('overflow',t,w)
+  ss('mobile')
+  click('Đăng xuất');page.get_by_text('Đăng nhập SAMS').wait_for();ss('login')
+  inp('username','tung.bui');inp('password','test-demo-psw');click('Đăng nhập')
+  page.locator('nav').wait_for()
+  print('KH',page.locator('nav').inner_text(),errors)
+  assert not errors
+  assert page.locator('nav button').count()==3
+  print("PASS")
+ except Exception:
+  if 'page' in locals():ss('error')
+  raise
+ finally:
+  proc.terminate();proc.wait()
